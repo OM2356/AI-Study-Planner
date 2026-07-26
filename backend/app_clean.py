@@ -106,6 +106,7 @@ def create_app():
     @app.route("/api/register", methods=["POST"])
     def register():
         try:
+            import re
             data = request.json or {}
             username = data.get("username")
             email = data.get("email")
@@ -113,6 +114,30 @@ def create_app():
 
             if not username or not email or not password:
                 return jsonify({"error": "Missing fields"}), 400
+
+            # Normalize and trim username/email inputs
+            username = username.strip()
+            email = email.strip()
+
+            # Username validation: 3-30 characters, alphanumeric, underscores, or hyphens only
+            if len(username) < 3 or len(username) > 30:
+                return jsonify({"error": "Username must be between 3 and 30 characters long"}), 400
+
+            if not re.match(r'^[a-zA-Z0-9_-]+$', username):
+                return jsonify({"error": "Username can only contain alphanumeric characters, underscores, and hyphens"}), 400
+
+            # Email validation: proper format, max 120 characters
+            if len(email) > 120:
+                return jsonify({"error": "Email address cannot exceed 120 characters"}), 400
+
+            if not re.match(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$', email):
+                return jsonify({"error": "Invalid email address format"}), 400
+
+            # Password validation: 6-128 characters (to prevent weak passwords and hash DoS)
+            if len(password) < 6:
+                return jsonify({"error": "Password must be at least 6 characters long"}), 400
+            if len(password) > 128:
+                return jsonify({"error": "Password cannot exceed 128 characters"}), 400
 
             if User.query.filter_by(username=username).first():
                 return jsonify({"error": "Username already exists"}), 400
@@ -161,7 +186,8 @@ def create_app():
 
         except Exception as e:
             db.session.rollback()
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f"Error in register: {str(e)}", exc_info=True)
+            return jsonify({"error": "An internal server error occurred"}), 500
 
     @app.route("/api/login", methods=["POST"])
     def login():
@@ -198,7 +224,8 @@ def create_app():
                 }
             }), 200
         except Exception as e:
-            return jsonify({"error": str(e)}), 500
+            app.logger.error(f"Error in login: {str(e)}", exc_info=True)
+            return jsonify({"error": "An internal server error occurred"}), 500
 
     # ===============================
     # HEALTH CHECK
@@ -518,6 +545,15 @@ def create_app():
             }), 200
         except Exception as e:
             return jsonify({'error': str(e)}), 500
+
+    @app.after_request
+    def add_security_headers(response):
+        """Append standard security headers to all outgoing responses for defense-in-depth security."""
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-XSS-Protection'] = '1; mode=block'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
 
     return app
 
