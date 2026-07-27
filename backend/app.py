@@ -1,4 +1,5 @@
 import os
+import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from datetime import datetime, timedelta
@@ -102,6 +103,17 @@ def create_app():
         return decorated
 
     # ===============================
+    # SECURITY HEADERS MIDDLEWARE
+    # ===============================
+    @app.after_request
+    def add_security_headers(response):
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-XSS-Protection'] = '1; mode=block'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
+
+    # ===============================
     # AUTH ROUTES
     # ===============================
     @app.route("/api/register", methods=["POST"])
@@ -114,6 +126,19 @@ def create_app():
 
             if not username or not email or not password:
                 return jsonify({"error": "Missing fields"}), 400
+
+            # Input validation: username constraints
+            if not isinstance(username, str) or len(username) < 3 or len(username) > 30 or not re.match(r"^[\w\-]+$", username):
+                return jsonify({"error": "Username must be between 3 and 30 characters and contain only letters, numbers, underscores, or hyphens"}), 400
+
+            # Input validation: email regex
+            email_regex = r"^[\w\.\+\-]+@[\w\.\-]+\.[a-zA-Z]{2,}$"
+            if not isinstance(email, str) or not re.match(email_regex, email):
+                return jsonify({"error": "Invalid email address format"}), 400
+
+            # Input validation: password length limit (minimum 8 characters)
+            if not isinstance(password, str) or len(password) < 8:
+                return jsonify({"error": "Password must be at least 8 characters long"}), 400
 
             if User.query.filter_by(username=username).first():
                 return jsonify({"error": "Username already exists"}), 400
