@@ -1,0 +1,59 @@
+import json
+import pytest
+from app import create_app
+from models import db, User
+
+def test_registration_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Test 1: Missing fields
+    resp = client.post('/api/register', json={})
+    assert resp.status_code == 400
+    assert "Missing fields" in resp.get_json()['error']
+
+    # Test 2: Invalid username (too short)
+    resp = client.post('/api/register', json={'username': 'ab', 'email': 'test@example.com', 'password': 'password123'})
+    assert resp.status_code == 400
+    assert "Username must be between 3 and 30 characters" in resp.get_json()['error']
+
+    # Test 3: Invalid email format
+    resp = client.post('/api/register', json={'username': 'testuser', 'email': 'bademail', 'password': 'password123'})
+    assert resp.status_code == 400
+    assert "Invalid email address format" in resp.get_json()['error']
+
+    # Test 4: Invalid password (too short)
+    resp = client.post('/api/register', json={'username': 'testuser', 'email': 'test@example.com', 'password': '123'})
+    assert resp.status_code == 400
+    assert "Password must be at least 8 characters long" in resp.get_json()['error']
+
+    # Test 5: Valid registration
+    resp = client.post('/api/register', json={'username': 'testuser', 'email': 'test@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+
+    # Test 6: Duplicate username
+    resp = client.post('/api/register', json={'username': 'testuser', 'email': 'other@example.com', 'password': 'password123'})
+    assert resp.status_code == 400
+    assert "Username already exists" in resp.get_json()['error']
+
+def test_security_headers():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+    resp = client.get('/api/health')
+    assert resp.status_code == 200
+    assert resp.headers.get('X-Frame-Options') == 'DENY'
+    assert resp.headers.get('X-Content-Type-Options') == 'nosniff'
+    assert resp.headers.get('X-XSS-Protection') == '1; mode=block'
+    assert resp.headers.get('Referrer-Policy') == 'no-referrer'
