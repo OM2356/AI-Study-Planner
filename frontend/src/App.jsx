@@ -83,7 +83,7 @@ import ExportPlan from "./components/ExportPlan";
 import TopicsStatistics from "./components/TopicsStatistics";
 import { ThemeModeContext } from "./theme";
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const COLORS = {
   ahead: "#10B981",
@@ -332,7 +332,7 @@ function App() {
   const fetchStreak = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/stats/streak`, {
+      const res = await fetch(`${API_URL}/api/stats/streak`, {
         headers: { "Authorization": `Bearer ${getToken()}` }
       });
       if (res.ok) {
@@ -345,7 +345,7 @@ function App() {
 
   const updateStreak = async () => {
     try {
-      const res = await fetch(`http://localhost:5000/api/stats/streak/update`, {
+      const res = await fetch(`${API_URL}/api/stats/streak/update`, {
         method: "POST",
         headers: { "Authorization": `Bearer ${getToken()}` }
       });
@@ -368,7 +368,7 @@ function App() {
       return;
     }
     try {
-      const res = await fetch(`http://localhost:5000/api/flashcards/${planId}`, {
+      const res = await fetch(`${API_URL}/api/flashcards/${planId}`, {
         headers: { "Authorization": `Bearer ${getToken()}` }
       });
       if (res.ok) {
@@ -390,7 +390,7 @@ function App() {
   const fetchAnalytics = useCallback(async (planId) => {
     if (!planId) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/analytics/${planId}`, {
+      const res = await fetch(`${API_URL}/api/analytics/${planId}`, {
         headers: { "Authorization": `Bearer ${getToken()}` }
       });
       if (res.ok) {
@@ -414,7 +414,7 @@ function App() {
         params.set('min_completion', filters.min_completion);
       }
 
-      const res = await fetch(`http://localhost:5000/api/plans/search?${params.toString()}`, {
+      const res = await fetch(`${API_URL}/api/plans/search?${params.toString()}`, {
         headers: { "Authorization": `Bearer ${getToken()}` }
       });
 
@@ -453,7 +453,7 @@ function App() {
       }
       
       console.log('📤 Sending POST request to /api/flashcards');
-      const res = await fetch(`http://localhost:5000/api/flashcards`, {
+      const res = await fetch(`${API_URL}/api/flashcards`, {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
@@ -485,7 +485,7 @@ function App() {
 
   const handleDeleteFlashcard = async (id) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/flashcards/${id}`, {
+      const res = await fetch(`${API_URL}/api/flashcards/${id}`, {
         method: "DELETE",
         headers: { "Authorization": `Bearer ${getToken()}` }
       });
@@ -508,7 +508,7 @@ function App() {
     const duration = session.duration || session.focus_duration || 1500;
 
     try {
-      const pomodoroRes = await fetch(`http://localhost:5000/api/pomodoro`, {
+      const pomodoroRes = await fetch(`${API_URL}/api/pomodoro`, {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
@@ -527,7 +527,7 @@ function App() {
         return;
       }
 
-      const sessionRes = await fetch(`http://localhost:5000/api/plans/${currentPlanId}/session`, {
+      const sessionRes = await fetch(`${API_URL}/api/plans/${currentPlanId}/session`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -543,7 +543,7 @@ function App() {
         console.warn('Failed to log study session for analytics');
       }
 
-      const streakRes = await fetch(`http://localhost:5000/api/stats/streak/update`, {
+      const streakRes = await fetch(`${API_URL}/api/stats/streak/update`, {
         method: "POST",
         headers: { "Authorization": `Bearer ${token}` }
       });
@@ -816,7 +816,7 @@ function App() {
       // Save to backend
       try {
         console.log('📤 Saving plan to backend...');
-        const res = await fetch(`http://localhost:5000/api/generate-plan`, {
+        const res = await fetch(`${API_URL}/api/generate-plan`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
