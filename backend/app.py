@@ -136,9 +136,9 @@ def create_app():
             if not isinstance(email, str) or not re.match(email_regex, email):
                 return jsonify({"error": "Invalid email address format"}), 400
 
-            # Input validation: password length limit (minimum 8 characters)
-            if not isinstance(password, str) or len(password) < 8:
-                return jsonify({"error": "Password must be at least 8 characters long"}), 400
+            # Input validation: password length limit (minimum 8 and maximum 128 characters to prevent hashing DoS)
+            if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+                return jsonify({"error": "Password must be between 8 and 128 characters long"}), 400
 
             if User.query.filter_by(username=username).first():
                 return jsonify({"error": "Username already exists"}), 400
@@ -195,6 +195,16 @@ def create_app():
             data = request.json or {}
             username = data.get("username")
             password = data.get("password")
+
+            # Input validation to prevent CPU/memory exhaustion via hashing DoS
+            if not username or not password:
+                return jsonify({"error": "Missing fields"}), 400
+
+            if not isinstance(username, str) or len(username) > 80:
+                return jsonify({"error": "Invalid username format or length"}), 400
+
+            if not isinstance(password, str) or len(password) > 128:
+                return jsonify({"error": "Invalid password format or length"}), 400
 
             user = User.query.filter_by(username=username).first()
             if not user or not user.check_password(password):
