@@ -15,6 +15,7 @@ def test_admin_login():
     app = create_app()
     
     with app.app_context():
+        db.create_all()
         print("🔍 Debugging Admin Login\n")
         
         # Check admin user exists
