@@ -131,14 +131,14 @@ def create_app():
             if not isinstance(username, str) or len(username) < 3 or len(username) > 30 or not re.match(r"^[\w\-]+$", username):
                 return jsonify({"error": "Username must be between 3 and 30 characters and contain only letters, numbers, underscores, or hyphens"}), 400
 
-            # Input validation: email regex
+            # Input validation: email regex and length constraint (max 120 characters to match database column)
             email_regex = r"^[\w\.\+\-]+@[\w\.\-]+\.[a-zA-Z]{2,}$"
-            if not isinstance(email, str) or not re.match(email_regex, email):
+            if not isinstance(email, str) or len(email) > 120 or not re.match(email_regex, email):
                 return jsonify({"error": "Invalid email address format"}), 400
 
-            # Input validation: password length limit (minimum 8 characters)
-            if not isinstance(password, str) or len(password) < 8:
-                return jsonify({"error": "Password must be at least 8 characters long"}), 400
+            # Input validation: password length limit (minimum 8, maximum 128 characters to prevent hashing DoS)
+            if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+                return jsonify({"error": "Password must be between 8 and 128 characters long"}), 400
 
             if User.query.filter_by(username=username).first():
                 return jsonify({"error": "Username already exists"}), 400
@@ -195,6 +195,16 @@ def create_app():
             data = request.json or {}
             username = data.get("username")
             password = data.get("password")
+
+            if not username or not password:
+                return jsonify({"error": "Missing credentials"}), 400
+
+            # Input validation: enforce limits to prevent DoS (CPU hashing attack) or buffer issues
+            if not isinstance(username, str) or len(username) > 30:
+                return jsonify({"error": "Invalid credentials"}), 401
+
+            if not isinstance(password, str) or len(password) > 128:
+                return jsonify({"error": "Invalid credentials"}), 401
 
             user = User.query.filter_by(username=username).first()
             if not user or not user.check_password(password):
@@ -263,9 +273,34 @@ def create_app():
             data = request.json or {}
 
             subject = data.get("subject", "DSA")
-            days = int(data.get("days", 7))
-            hours = float(data.get("hours", 2))
+            days_raw = data.get("days", 7)
+            hours_raw = data.get("hours", 2)
             level = data.get("level", "Beginner")
+
+            # Validate subject input
+            if not isinstance(subject, str) or len(subject.strip()) < 1 or len(subject) > 100:
+                return jsonify({"error": "Subject must be between 1 and 100 characters long"}), 400
+
+            # Validate days input (limit 1 to 30 to prevent system/resource exhaustion)
+            try:
+                days = int(days_raw)
+                if days < 1 or days > 30:
+                    return jsonify({"error": "Days must be between 1 and 30"}), 400
+            except (ValueError, TypeError):
+                return jsonify({"error": "Days must be a valid integer"}), 400
+
+            # Validate hours input (limit 0.1 to 24 hours per day)
+            try:
+                hours = float(hours_raw)
+                if hours < 0.1 or hours > 24:
+                    return jsonify({"error": "Hours must be between 0.1 and 24"}), 400
+            except (ValueError, TypeError):
+                return jsonify({"error": "Hours must be a valid number"}), 400
+
+            # Validate study level input
+            allowed_levels = ["Beginner", "Intermediate", "Advanced"]
+            if level not in allowed_levels:
+                return jsonify({"error": "Invalid level"}), 400
 
             # ── AI-powered plan generation via LangChain + Gemini ──
             try:
@@ -790,6 +825,16 @@ def create_app():
             
             if not all([plan_id, question, answer, topic]):
                 return jsonify({'error': 'Missing required fields'}), 400
+
+            # Validate field types and lengths to prevent large input attacks
+            if not isinstance(question, str) or len(question.strip()) < 1 or len(question) > 1000:
+                return jsonify({'error': 'Question must be between 1 and 1000 characters'}), 400
+
+            if not isinstance(answer, str) or len(answer.strip()) < 1 or len(answer) > 1000:
+                return jsonify({'error': 'Answer must be between 1 and 1000 characters'}), 400
+
+            if not isinstance(topic, str) or len(topic.strip()) < 1 or len(topic) > 255:
+                return jsonify({'error': 'Topic must be between 1 and 255 characters'}), 400
             
             # Verify user owns the plan
             plan = StudyPlan.query.filter_by(id=plan_id, user_id=current_user_id).first()
