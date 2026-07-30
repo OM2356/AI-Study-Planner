@@ -31,7 +31,12 @@ def test_registration_validation():
     # Test 4: Invalid password (too short)
     resp = client.post('/api/register', json={'username': 'testuser', 'email': 'test@example.com', 'password': '123'})
     assert resp.status_code == 400
-    assert "Password must be at least 8 characters long" in resp.get_json()['error']
+    assert "Password must be between 8 and 128 characters long" in resp.get_json()['error']
+
+    # Test 4b: Invalid password (too long, DoS mitigation)
+    resp = client.post('/api/register', json={'username': 'testuser', 'email': 'test@example.com', 'password': 'a' * 129})
+    assert resp.status_code == 400
+    assert "Password must be between 8 and 128 characters long" in resp.get_json()['error']
 
     # Test 5: Valid registration
     resp = client.post('/api/register', json={'username': 'testuser', 'email': 'test@example.com', 'password': 'password123'})
@@ -41,6 +46,40 @@ def test_registration_validation():
     resp = client.post('/api/register', json={'username': 'testuser', 'email': 'other@example.com', 'password': 'password123'})
     assert resp.status_code == 400
     assert "Username already exists" in resp.get_json()['error']
+
+def test_login_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Register a valid user first
+    resp = client.post('/api/register', json={'username': 'testuser', 'email': 'test@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+
+    # Test 1: Missing fields
+    resp = client.post('/api/login', json={})
+    assert resp.status_code == 400
+    assert "Missing fields" in resp.get_json()['error']
+
+    # Test 2: Invalid username format (too long, DoS mitigation)
+    resp = client.post('/api/login', json={'username': 'a' * 31, 'password': 'password123'})
+    assert resp.status_code == 401
+    assert "Invalid credentials" in resp.get_json()['error']
+
+    # Test 3: Invalid password format (too long, DoS mitigation)
+    resp = client.post('/api/login', json={'username': 'testuser', 'password': 'a' * 129})
+    assert resp.status_code == 401
+    assert "Invalid credentials" in resp.get_json()['error']
+
+    # Test 4: Correct login
+    resp = client.post('/api/login', json={'username': 'testuser', 'password': 'password123'})
+    assert resp.status_code == 200
+    assert "Login successful" in resp.get_json()['message']
 
 def test_security_headers():
     app = create_app()
