@@ -131,14 +131,14 @@ def create_app():
             if not isinstance(username, str) or len(username) < 3 or len(username) > 30 or not re.match(r"^[\w\-]+$", username):
                 return jsonify({"error": "Username must be between 3 and 30 characters and contain only letters, numbers, underscores, or hyphens"}), 400
 
-            # Input validation: email regex
+            # Input validation: email regex and length limit
             email_regex = r"^[\w\.\+\-]+@[\w\.\-]+\.[a-zA-Z]{2,}$"
-            if not isinstance(email, str) or not re.match(email_regex, email):
+            if not isinstance(email, str) or len(email) > 120 or not re.match(email_regex, email):
                 return jsonify({"error": "Invalid email address format"}), 400
 
-            # Input validation: password length limit (minimum 8 characters)
-            if not isinstance(password, str) or len(password) < 8:
-                return jsonify({"error": "Password must be at least 8 characters long"}), 400
+            # Input validation: password length limit (8 to 128 characters)
+            if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+                return jsonify({"error": "Password must be between 8 and 128 characters long"}), 400
 
             if User.query.filter_by(username=username).first():
                 return jsonify({"error": "Username already exists"}), 400
@@ -195,6 +195,15 @@ def create_app():
             data = request.json or {}
             username = data.get("username")
             password = data.get("password")
+
+            if not username or not password:
+                return jsonify({"error": "Missing username or password"}), 400
+
+            if not isinstance(username, str) or len(username) > 30:
+                return jsonify({"error": "Invalid username format"}), 400
+
+            if not isinstance(password, str) or len(password) > 128:
+                return jsonify({"error": "Invalid password format"}), 400
 
             user = User.query.filter_by(username=username).first()
             if not user or not user.check_password(password):
@@ -263,9 +272,33 @@ def create_app():
             data = request.json or {}
 
             subject = data.get("subject", "DSA")
-            days = int(data.get("days", 7))
-            hours = float(data.get("hours", 2))
             level = data.get("level", "Beginner")
+
+            if not isinstance(subject, str) or not subject.strip() or len(subject) > 100:
+                return jsonify({"error": "Subject must be a non-empty string under 100 characters"}), 400
+
+            if not isinstance(level, str) or len(level) > 50:
+                return jsonify({"error": "Invalid level format"}), 400
+
+            try:
+                raw_days = data.get("days", 7)
+                if isinstance(raw_days, bool):
+                    raise ValueError()
+                days = int(raw_days)
+                if not (1 <= days <= 365):
+                    raise ValueError()
+            except Exception:
+                return jsonify({"error": "Days must be an integer between 1 and 365"}), 400
+
+            try:
+                raw_hours = data.get("hours", 2)
+                if isinstance(raw_hours, bool):
+                    raise ValueError()
+                hours = float(raw_hours)
+                if not (0.1 <= hours <= 24.0):
+                    raise ValueError()
+            except Exception:
+                return jsonify({"error": "Hours per day must be a number between 0.1 and 24.0"}), 400
 
             # ── AI-powered plan generation via LangChain + Gemini ──
             try:
