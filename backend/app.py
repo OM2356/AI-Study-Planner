@@ -136,9 +136,9 @@ def create_app():
             if not isinstance(email, str) or not re.match(email_regex, email):
                 return jsonify({"error": "Invalid email address format"}), 400
 
-            # Input validation: password length limit (minimum 8 characters)
-            if not isinstance(password, str) or len(password) < 8:
-                return jsonify({"error": "Password must be at least 8 characters long"}), 400
+            # Input validation: password length limit (minimum 8 characters, maximum 128 characters to prevent DoS)
+            if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+                return jsonify({"error": "Password must be between 8 and 128 characters long"}), 400
 
             if User.query.filter_by(username=username).first():
                 return jsonify({"error": "Username already exists"}), 400
@@ -195,6 +195,13 @@ def create_app():
             data = request.json or {}
             username = data.get("username")
             password = data.get("password")
+
+            if not username or not password:
+                return jsonify({"error": "Missing credentials"}), 400
+
+            # Input validation: prevent password-hashing CPU exhaustion Denial of Service (DoS)
+            if not isinstance(password, str) or len(password) > 128:
+                return jsonify({"error": "Invalid credentials"}), 401
 
             user = User.query.filter_by(username=username).first()
             if not user or not user.check_password(password):
@@ -263,9 +270,30 @@ def create_app():
             data = request.json or {}
 
             subject = data.get("subject", "DSA")
-            days = int(data.get("days", 7))
-            hours = float(data.get("hours", 2))
+            days = data.get("days", 7)
+            hours = data.get("hours", 2)
             level = data.get("level", "Beginner")
+
+            # Input validation to prevent infinite loops, negative inputs, and DoS (resource exhaustion)
+            if not isinstance(subject, str) or len(subject) < 1 or len(subject) > 100:
+                return jsonify({"error": "Subject must be a string between 1 and 100 characters"}), 400
+
+            if not isinstance(level, str) or len(level) < 1 or len(level) > 50:
+                return jsonify({"error": "Level must be a string between 1 and 50 characters"}), 400
+
+            try:
+                days = int(days)
+                if days < 1 or days > 365:
+                    raise ValueError()
+            except (ValueError, TypeError):
+                return jsonify({"error": "Days must be an integer between 1 and 365"}), 400
+
+            try:
+                hours = float(hours)
+                if hours < 0.1 or hours > 24.0:
+                    raise ValueError()
+            except (ValueError, TypeError):
+                return jsonify({"error": "Hours must be a number between 0.1 and 24.0"}), 400
 
             # ── AI-powered plan generation via LangChain + Gemini ──
             try:
