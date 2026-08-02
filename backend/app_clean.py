@@ -237,9 +237,35 @@ def create_app():
             data = request.json or {}
 
             subject = data.get("subject", "DSA")
-            days = int(data.get("days", 7))
-            hours = float(data.get("hours", 2))
+            raw_days = data.get("days", 7)
+            raw_hours = data.get("hours", 2)
             level = data.get("level", "Beginner")
+
+            # Input validation: subject constraints
+            if not isinstance(subject, str) or len(subject) < 1 or len(subject) > 100:
+                return jsonify({"error": "Subject must be a string between 1 and 100 characters"}), 400
+
+            # Input validation: level constraints
+            if not isinstance(level, str) or len(level) < 1 or len(level) > 50:
+                return jsonify({"error": "Level must be a string between 1 and 50 characters"}), 400
+
+            # Input validation: days type and range constraints
+            try:
+                days = int(raw_days)
+            except (ValueError, TypeError):
+                return jsonify({"error": "Days must be a valid integer"}), 400
+
+            if days < 1 or days > 365:
+                return jsonify({"error": "Days must be between 1 and 365"}), 400
+
+            # Input validation: hours type and range constraints
+            try:
+                hours = float(raw_hours)
+            except (ValueError, TypeError):
+                return jsonify({"error": "Hours must be a valid number"}), 400
+
+            if hours < 0.1 or hours > 24.0:
+                return jsonify({"error": "Hours must be between 0.1 and 24.0"}), 400
 
             plan_data = [
                 {
