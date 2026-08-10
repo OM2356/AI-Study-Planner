@@ -153,3 +153,81 @@ def test_security_headers():
     assert resp.headers.get('X-Content-Type-Options') == 'nosniff'
     assert resp.headers.get('X-XSS-Protection') == '1; mode=block'
     assert resp.headers.get('Referrer-Policy') == 'no-referrer'
+
+
+def test_flashcard_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Register & get token
+    resp = client.post('/api/register', json={'username': 'fcarduser', 'email': 'fc@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+    token = resp.get_json()['token']
+    headers = {'Authorization': f'Bearer {token}'}
+
+    # Create plan
+    resp = client.post('/api/generate-plan', json={'subject': 'DSA', 'days': 7, 'hours': 2, 'level': 'Beginner'}, headers=headers)
+    assert resp.status_code == 201
+    plan_id = resp.get_json()['id']
+
+    # Test 1: Missing fields
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q'}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 2: Invalid question type
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 123, 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 3: Invalid question empty/whitespace
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': '   ', 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 4: Invalid question too long
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q' * 2001, 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 5: Invalid answer too long
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q', 'answer': 'A' * 2001, 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Answer must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 6: Invalid topic too long
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q', 'answer': 'A', 'topic': 'T' * 256}, headers=headers)
+    assert resp.status_code == 400
+    assert "Topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test 7: Valid creation
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q', 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 201
+    flashcard_id = resp.get_json()['id']
+
+    # Test 8: PUT with invalid question type
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'question': 123}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 9: PUT with invalid answer too long
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'answer': 'A' * 2001}, headers=headers)
+    assert resp.status_code == 400
+    assert "Answer must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 10: PUT with invalid topic too long
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'topic': 'T' * 256}, headers=headers)
+    assert resp.status_code == 400
+    assert "Topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test 11: PUT valid update
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'question': 'New Q', 'answer': 'New A', 'topic': 'New T'}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.get_json()['question'] == 'New Q'
+    assert resp.get_json()['answer'] == 'New A'
+    assert resp.get_json()['topic'] == 'New T'
