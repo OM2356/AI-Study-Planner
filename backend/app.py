@@ -758,11 +758,30 @@ def create_app():
         try:
             data = request.json or {}
             plan_id = data.get('plan_id')
-            topic = data.get('topic', '').strip()
-            num_cards = min(int(data.get('num_cards', 5)), 10)  # max 10
+            topic = data.get('topic')
+            num_cards_raw = data.get('num_cards', 5)
 
-            if not plan_id or not topic:
+            if plan_id is None or topic is None:
                 return jsonify({'error': 'plan_id and topic are required'}), 400
+
+            try:
+                plan_id = int(plan_id)
+            except (ValueError, TypeError):
+                return jsonify({'error': 'plan_id must be an integer'}), 400
+
+            try:
+                num_cards = int(num_cards_raw)
+            except (ValueError, TypeError):
+                return jsonify({'error': 'num_cards must be an integer'}), 400
+
+            if num_cards < 1 or num_cards > 10:
+                return jsonify({'error': 'num_cards must be between 1 and 10'}), 400
+
+            # Strict validation on topic to prevent service abuse and malformed payloads
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({'error': 'Topic must be a non-empty string under 255 characters'}), 400
+
+            topic = topic.strip()
 
             plan = StudyPlan.query.filter_by(id=plan_id, user_id=current_user_id).first()
             if not plan:
@@ -812,14 +831,29 @@ def create_app():
     def create_flashcard(current_user_id):
         """Create a new flashcard"""
         try:
-            data = request.json
+            data = request.json or {}
             plan_id = data.get('plan_id')
             question = data.get('question')
             answer = data.get('answer')
             topic = data.get('topic')
             
-            if not all([plan_id, question, answer, topic]):
+            if plan_id is None or question is None or answer is None or topic is None:
                 return jsonify({'error': 'Missing required fields'}), 400
+
+            try:
+                plan_id = int(plan_id)
+            except (ValueError, TypeError):
+                return jsonify({'error': 'plan_id must be an integer'}), 400
+
+            # Strict validations to prevent Stored XSS and resource/database exhaustion
+            if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+                return jsonify({'error': 'Question must be a non-empty string under 2000 characters'}), 400
+
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > 2000:
+                return jsonify({'error': 'Answer must be a non-empty string under 2000 characters'}), 400
+
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({'error': 'Topic must be a non-empty string under 255 characters'}), 400
             
             # Verify user owns the plan
             plan = StudyPlan.query.filter_by(id=plan_id, user_id=current_user_id).first()
@@ -909,10 +943,24 @@ def create_app():
             if not plan:
                 return jsonify({'error': 'Unauthorized'}), 403
             
-            data = request.json
-            flashcard.question = data.get('question', flashcard.question)
-            flashcard.answer = data.get('answer', flashcard.answer)
-            flashcard.topic = data.get('topic', flashcard.topic)
+            data = request.json or {}
+            question = data.get('question', flashcard.question)
+            answer = data.get('answer', flashcard.answer)
+            topic = data.get('topic', flashcard.topic)
+
+            # Strict validations to prevent Stored XSS and resource/database exhaustion
+            if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+                return jsonify({'error': 'Question must be a non-empty string under 2000 characters'}), 400
+
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > 2000:
+                return jsonify({'error': 'Answer must be a non-empty string under 2000 characters'}), 400
+
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({'error': 'Topic must be a non-empty string under 255 characters'}), 400
+
+            flashcard.question = question
+            flashcard.answer = answer
+            flashcard.topic = topic
             
             db.session.commit()
             
