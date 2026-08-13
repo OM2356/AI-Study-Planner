@@ -76,7 +76,7 @@ Instead of static or pre-defined plans, the system dynamically adapts learning p
 
 #### 1. Clone Repository
 ```bash
-git clone https://github.com/Harshal-Bsys27/ai-study-planner.git
+git clone https://github.com/OM2356/ai-study-planner.git
 cd ai-study-planner
 ```
 
