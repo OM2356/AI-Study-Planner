@@ -138,6 +138,56 @@ def test_plan_generation_validation():
     assert resp.status_code == 201
 
 
+def test_session_and_pomodoro_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Register user & create plan
+    resp = client.post('/api/register', json={'username': 'sessionuser', 'email': 'session@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+    token = resp.get_json()['token']
+    headers = {'Authorization': f'Bearer {token}'}
+
+    plan_resp = client.post('/api/generate-plan', json={'subject': 'Math', 'days': 5, 'hours': 2, 'level': 'Beginner'}, headers=headers)
+    assert plan_resp.status_code == 201
+    plan_id = plan_resp.get_json()['id']
+
+    # Test Pomodoro validation: Oversized topic
+    resp = client.post('/api/pomodoro', json={'plan_id': plan_id, 'topic': 'A' * 256}, headers=headers)
+    assert resp.status_code == 400
+    assert "Topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test Pomodoro validation: Empty topic
+    resp = client.post('/api/pomodoro', json={'plan_id': plan_id, 'topic': '   '}, headers=headers)
+    assert resp.status_code == 400
+    assert "Topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test Study Session validation: Invalid duration (negative)
+    resp = client.post(f'/api/plans/{plan_id}/session', json={'topic': 'Calculus', 'duration': -100}, headers=headers)
+    assert resp.status_code == 400
+    assert "Duration must be between 0 and 86400 seconds" in resp.get_json()['error']
+
+    # Test Study Session validation: Invalid duration (too high)
+    resp = client.post(f'/api/plans/{plan_id}/session', json={'topic': 'Calculus', 'duration': 100000}, headers=headers)
+    assert resp.status_code == 400
+    assert "Duration must be between 0 and 86400 seconds" in resp.get_json()['error']
+
+    # Test Study Session validation: Non-integer duration
+    resp = client.post(f'/api/plans/{plan_id}/session', json={'topic': 'Calculus', 'duration': 'invalid'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Duration must be an integer" in resp.get_json()['error']
+
+    # Test Study Session validation: Valid request
+    resp = client.post(f'/api/plans/{plan_id}/session', json={'topic': 'Calculus', 'duration': 1800}, headers=headers)
+    assert resp.status_code == 201
+
+
 def test_security_headers():
     app = create_app()
     app.config['TESTING'] = True
