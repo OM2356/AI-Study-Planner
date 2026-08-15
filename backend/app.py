@@ -510,10 +510,14 @@ def create_app():
     def create_pomodoro(current_user_id):
         """Create a Pomodoro session"""
         try:
-            data = request.json
+            data = request.json or {}
             plan_id = data.get("plan_id")
             topic = data.get("topic", "Focus Session")
             
+            # Input validation for topic
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({"error": "Topic must be a non-empty string under 255 characters"}), 400
+
             plan = StudyPlan.query.filter_by(id=plan_id, user_id=current_user_id).first()
             if not plan:
                 return jsonify({"error": "Plan not found"}), 404
@@ -540,10 +544,22 @@ def create_app():
             if not plan:
                 return jsonify({"error": "Plan not found"}), 404
             
-            data = request.json
+            data = request.json or {}
             topic = data.get("topic", "Study Session")
             duration = data.get("duration", 0)
             
+            # Input validation for topic and duration
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({"error": "Topic must be a non-empty string under 255 characters"}), 400
+
+            try:
+                duration = int(duration)
+            except (ValueError, TypeError):
+                return jsonify({"error": "Duration must be an integer"}), 400
+
+            if duration < 0 or duration > 86400:
+                return jsonify({"error": "Duration must be between 0 and 86400 seconds"}), 400
+
             session = StudySession(plan_id=plan_id, topic=topic, duration=duration)
             db.session.add(session)
             db.session.commit()
