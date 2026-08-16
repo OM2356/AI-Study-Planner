@@ -138,6 +138,66 @@ def test_plan_generation_validation():
     assert resp.status_code == 201
 
 
+def test_flashcard_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Register user and generate plan
+    resp = client.post('/api/register', json={'username': 'flashuser', 'email': 'flash@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+    token = resp.get_json()['token']
+    headers = {'Authorization': f'Bearer {token}'}
+
+    resp = client.post('/api/generate-plan', json={'subject': 'Math', 'days': 5, 'hours': 2, 'level': 'Beginner'}, headers=headers)
+    assert resp.status_code == 201
+    plan_id = resp.get_json()['id']
+
+    # Test 1: Missing required fields
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q1'}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 2: Invalid question type/empty/whitespace
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': '   ', 'answer': 'A1', 'topic': 'Algebra'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string" in resp.get_json()['error']
+
+    # Test 3: Oversized question (> 2000 chars)
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'a' * 2001, 'answer': 'A1', 'topic': 'Algebra'}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 4: Oversized answer (> 2000 chars)
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q1', 'answer': 'a' * 2001, 'topic': 'Algebra'}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 5: Oversized topic (> 255 chars)
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q1', 'answer': 'A1', 'topic': 'a' * 256}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 6: Valid flashcard creation
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'What is 2+2?', 'answer': '4', 'topic': 'Algebra'}, headers=headers)
+    assert resp.status_code == 201
+    flashcard_id = resp.get_json()['id']
+
+    # Test 7: Flashcard update with invalid question
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'question': '   '}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 8: Flashcard update with oversized answer
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'answer': 'b' * 2001}, headers=headers)
+    assert resp.status_code == 400
+
+    # Test 9: Valid flashcard update
+    resp = client.put(f'/api/flashcards/{flashcard_id}', json={'question': 'What is 3+3?', 'answer': '6', 'topic': 'Algebra'}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.get_json()['question'] == 'What is 3+3?'
+
+
 def test_security_headers():
     app = create_app()
     app.config['TESTING'] = True
