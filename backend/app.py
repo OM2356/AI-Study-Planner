@@ -400,12 +400,30 @@ def create_app():
 
             data = request.json or {}
 
+            day = data.get("day")
+            topic = data.get("topic")
+            completed = data.get("completed", False)
+            time_spent = data.get("time_spent", 0)
+
+            # Strict input validation to prevent resource/database exhaustion and invalid state
+            if day is None or not isinstance(day, int) or day < 1:
+                return jsonify({"error": "day must be an integer greater than or equal to 1"}), 400
+
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({"error": "topic must be a non-empty string under 255 characters"}), 400
+
+            if not isinstance(completed, bool):
+                return jsonify({"error": "completed must be a boolean"}), 400
+
+            if not isinstance(time_spent, int) or time_spent < 0 or time_spent > 86400:
+                return jsonify({"error": "time_spent must be an integer between 0 and 86400 seconds"}), 400
+
             progress = UserProgress(
                 plan_id=plan_id,
-                day=data.get("day"),
-                topic=data.get("topic"),
-                completed=data.get("completed", False),
-                time_spent=data.get("time_spent", 0),
+                day=day,
+                topic=topic,
+                completed=completed,
+                time_spent=time_spent,
             )
 
             db.session.add(progress)

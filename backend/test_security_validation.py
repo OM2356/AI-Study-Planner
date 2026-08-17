@@ -138,6 +138,60 @@ def test_plan_generation_validation():
     assert resp.status_code == 201
 
 
+def test_update_progress_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Register user & generate a study plan
+    resp = client.post('/api/register', json={'username': 'proguser', 'email': 'prog@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+    token = resp.get_json()['token']
+    headers = {'Authorization': f'Bearer {token}'}
+
+    resp = client.post('/api/generate-plan', json={'subject': 'DSA', 'days': 7, 'hours': 2, 'level': 'Beginner'}, headers=headers)
+    assert resp.status_code == 201
+    plan_id = resp.get_json()['id']
+
+    # Test 1: Invalid day (missing / negative / non-integer)
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 0, 'topic': 'Arrays', 'completed': True, 'time_spent': 100}, headers=headers)
+    assert resp.status_code == 400
+    assert "day must be an integer greater than or equal to 1" in resp.get_json()['error']
+
+    # Test 2: Invalid topic (empty or non-string or excessively long)
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 1, 'topic': '', 'completed': True, 'time_spent': 100}, headers=headers)
+    assert resp.status_code == 400
+    assert "topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 1, 'topic': 'A' * 256, 'completed': True, 'time_spent': 100}, headers=headers)
+    assert resp.status_code == 400
+    assert "topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test 3: Invalid completed (non-boolean)
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 1, 'topic': 'Arrays', 'completed': 'yes', 'time_spent': 100}, headers=headers)
+    assert resp.status_code == 400
+    assert "completed must be a boolean" in resp.get_json()['error']
+
+    # Test 4: Invalid time_spent (negative or excessive)
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 1, 'topic': 'Arrays', 'completed': True, 'time_spent': -10}, headers=headers)
+    assert resp.status_code == 400
+    assert "time_spent must be an integer between 0 and 86400 seconds" in resp.get_json()['error']
+
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 1, 'topic': 'Arrays', 'completed': True, 'time_spent': 100000}, headers=headers)
+    assert resp.status_code == 400
+    assert "time_spent must be an integer between 0 and 86400 seconds" in resp.get_json()['error']
+
+    # Test 5: Valid progress payload
+    resp = client.post(f'/api/plans/{plan_id}/progress', json={'day': 1, 'topic': 'DSA - Topic 1', 'completed': True, 'time_spent': 1800}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.get_json()['message'] == "Progress updated"
+
+
 def test_security_headers():
     app = create_app()
     app.config['TESTING'] = True
