@@ -153,3 +153,77 @@ def test_security_headers():
     assert resp.headers.get('X-Content-Type-Options') == 'nosniff'
     assert resp.headers.get('X-XSS-Protection') == '1; mode=block'
     assert resp.headers.get('Referrer-Policy') == 'no-referrer'
+
+
+def test_flashcard_validation():
+    app = create_app()
+    app.config['TESTING'] = True
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
+
+    with app.app_context():
+        db.create_all()
+
+    client = app.test_client()
+
+    # Register user
+    resp = client.post('/api/register', json={'username': 'flashcarduser', 'email': 'fc@example.com', 'password': 'password123'})
+    assert resp.status_code == 201
+    token = resp.get_json()['token']
+    headers = {'Authorization': f'Bearer {token}'}
+
+    # Generate plan
+    resp = client.post('/api/generate-plan', json={'subject': 'DSA', 'days': 7, 'hours': 2, 'level': 'Beginner'}, headers=headers)
+    assert resp.status_code == 201
+    plan_id = resp.get_json()['id']
+
+    # Test 1: Missing fields
+    resp = client.post('/api/flashcards', json={}, headers=headers)
+    assert resp.status_code == 400
+    assert "Missing required fields" in resp.get_json()['error']
+
+    # Test 2: Invalid plan_id (not integer)
+    resp = client.post('/api/flashcards', json={'plan_id': 'abc', 'question': 'Q', 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Plan ID must be an integer" in resp.get_json()['error']
+
+    # Test 3: Invalid question type (integer)
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 123, 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 4: Question too long
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q' * 2001, 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Question must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 5: Empty answer
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q', 'answer': '  ', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 400
+    assert "Answer must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 6: Topic too long
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q', 'answer': 'A', 'topic': 'T' * 256}, headers=headers)
+    assert resp.status_code == 400
+    assert "Topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test 7: Valid creation
+    resp = client.post('/api/flashcards', json={'plan_id': plan_id, 'question': 'Q', 'answer': 'A', 'topic': 'T'}, headers=headers)
+    assert resp.status_code == 201
+    fc_id = resp.get_json()['id']
+
+    # Test 8: PUT with too long answer
+    resp = client.put(f'/api/flashcards/{fc_id}', json={'answer': 'A' * 2001}, headers=headers)
+    assert resp.status_code == 400
+    assert "Answer must be a non-empty string under 2000 characters" in resp.get_json()['error']
+
+    # Test 9: PUT with empty topic
+    resp = client.put(f'/api/flashcards/{fc_id}', json={'topic': ''}, headers=headers)
+    assert resp.status_code == 400
+    assert "Topic must be a non-empty string under 255 characters" in resp.get_json()['error']
+
+    # Test 10: Successful PUT
+    resp = client.put(f'/api/flashcards/{fc_id}', json={'question': 'New Q', 'answer': 'New A', 'topic': 'New T'}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.get_json()['question'] == 'New Q'
+    assert resp.get_json()['answer'] == 'New A'
+    assert resp.get_json()['topic'] == 'New T'

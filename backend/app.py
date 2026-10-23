@@ -812,14 +812,27 @@ def create_app():
     def create_flashcard(current_user_id):
         """Create a new flashcard"""
         try:
-            data = request.json
+            data = request.json or {}
             plan_id = data.get('plan_id')
             question = data.get('question')
             answer = data.get('answer')
             topic = data.get('topic')
             
-            if not all([plan_id, question, answer, topic]):
+            if plan_id is None or question is None or answer is None or topic is None:
                 return jsonify({'error': 'Missing required fields'}), 400
+
+            try:
+                plan_id = int(plan_id)
+            except (ValueError, TypeError):
+                return jsonify({'error': 'Plan ID must be an integer'}), 400
+
+            # Secure Input Validation (Strict type checks, length constraints, and non-emptiness)
+            if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+                return jsonify({'error': 'Question must be a non-empty string under 2000 characters'}), 400
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > 2000:
+                return jsonify({'error': 'Answer must be a non-empty string under 2000 characters'}), 400
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({'error': 'Topic must be a non-empty string under 255 characters'}), 400
             
             # Verify user owns the plan
             plan = StudyPlan.query.filter_by(id=plan_id, user_id=current_user_id).first()
@@ -909,10 +922,22 @@ def create_app():
             if not plan:
                 return jsonify({'error': 'Unauthorized'}), 403
             
-            data = request.json
-            flashcard.question = data.get('question', flashcard.question)
-            flashcard.answer = data.get('answer', flashcard.answer)
-            flashcard.topic = data.get('topic', flashcard.topic)
+            data = request.json or {}
+            question = data.get('question', flashcard.question)
+            answer = data.get('answer', flashcard.answer)
+            topic = data.get('topic', flashcard.topic)
+
+            # Secure Input Validation (Strict type checks, length constraints, and non-emptiness)
+            if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+                return jsonify({'error': 'Question must be a non-empty string under 2000 characters'}), 400
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > 2000:
+                return jsonify({'error': 'Answer must be a non-empty string under 2000 characters'}), 400
+            if not isinstance(topic, str) or not topic.strip() or len(topic) > 255:
+                return jsonify({'error': 'Topic must be a non-empty string under 255 characters'}), 400
+
+            flashcard.question = question
+            flashcard.answer = answer
+            flashcard.topic = topic
             
             db.session.commit()
             
